@@ -21,6 +21,19 @@ export class SolanaStreamSettler {
   }
 
   public processOperation(payload: Record<string, unknown>, receipt?: X402Receipt): ExecutionRecord {
+    if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new TypeError("processOperation: payload must be a non-null plain object");
+    }
+
+    if (receipt !== undefined) {
+      if (receipt === null || typeof receipt !== "object") {
+        throw new TypeError("processOperation: receipt must be an object when provided");
+      }
+      if (typeof receipt.txSignature !== "string" || receipt.txSignature.trim().length === 0) {
+        throw new Error("processOperation: receipt.txSignature must be a non-empty string");
+      }
+    }
+
     const id = `op_${crypto.randomBytes(8).toString("hex")}`;
     const payloadStr = JSON.stringify(payload);
     const digest = crypto.createHash("sha256").update(payloadStr).digest("hex");
