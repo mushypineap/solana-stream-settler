@@ -1,6 +1,11 @@
 import crypto from "crypto";
 import { X402PaymentRequirement, X402Receipt } from "../types";
 
+interface ChallengePart {
+  key: string;
+  value: string;
+}
+
 export class X402PaymentHandler {
   private readonly privateKey: string;
   public readonly accountAddress: string;
@@ -8,6 +13,17 @@ export class X402PaymentHandler {
   constructor(privateKey: string, accountAddress: string) {
     this.privateKey = privateKey;
     this.accountAddress = accountAddress;
+  }
+
+  /**
+   * Parse a single `key=value` segment from a WWW-Authenticate header
+   */
+  private parseChallengePart(part: string): ChallengePart {
+    const [rawKey, rawValue] = part.split("=").map((v) => v.trim().replace(/^"|"$/g, ""));
+    if (!rawKey || rawValue === undefined) {
+      throw new Error(`Malformed x402 challenge segment: "${part}"`);
+    }
+    return { key: rawKey, value: rawValue };
   }
 
   /**
@@ -22,12 +38,24 @@ export class X402PaymentHandler {
     };
 
     for (const part of parts) {
-      const [key, val] = part.split("=").map((v) => v.trim().replace(/^"|"$/g, ""));
-      if (key === "payee") result.payee = val;
-      if (key === "amount") result.amount = BigInt(val);
-      if (key === "token") result.tokenAddress = val;
-      if (key === "nonce") result.nonce = val;
-      if (key === "expiry") result.expiry = parseInt(val, 10);
+      const { key, value } = this.parseChallengePart(part);
+      if (key === "payee") result.payee = value;
+      if (key === "amount") {
+        try {
+          result.amount = BigInt(value);
+        } catch {
+          throw new Error(`Invalid x402 amount value: "${value}"`);
+        }
+      }
+      if (key === "token") result.tokenAddress = value;
+      if (key === "nonce") result.nonce = value;
+      if (key === "expiry") {
+        const expiry = parseInt(value, 10);
+        if (Number.isNaN(expiry)) {
+          throw new Error(`Invalid x402 expiry value: "${value}"`);
+        }
+        result.expiry = expiry;
+      }
     }
 
     return result as X402PaymentRequirement;
