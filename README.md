@@ -66,9 +66,10 @@ const config = {
   rpcEndpoint: "https://rpc-testnet.gokite.ai",
   settlementThreshold: 1000000n,
   timeoutMs: 5000,
-};
+} satisfies ConstructorParameters<typeof SolanaStreamSettler>[0];
 
 // 2. Initialize the Engine
+// Requires the AGENT_PRIVATE_KEY environment variable to be set.
 const engine = new SolanaStreamSettler(config, process.env.AGENT_PRIVATE_KEY!);
 engine.initialize();
 
@@ -91,7 +92,7 @@ Run the included unit test suite:
 npx ts-node test/engine.test.ts
 ```
 
-All core state transitions and x402 payment handshakes are fully covered with deterministic assertions.
+The suite covers core state transitions and the x402 payment handshake with deterministic assertions.
 
 ---
 
