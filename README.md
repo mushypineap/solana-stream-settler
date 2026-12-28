@@ -60,6 +60,11 @@ npm install
 import { SolanaStreamSettler, X402PaymentHandler } from "@mushypineap/solana-stream-settler";
 
 // 1. Configure the Agent
+// - agentId: unique identifier for this agent instance (used in receipts/digests)
+// - accountAddress: Kite Chain address that signs and settles x402 receipts
+// - rpcEndpoint: Kite Chain RPC used for verification and state anchoring
+// - settlementThreshold: minimum cumulative amount (in base units, bigint) before settling
+// - timeoutMs: per-request timeout for RPC/settlement operations
 const config = {
   agentId: "agent-alpha-01",
   accountAddress: "0xYourKiteAddress...",
@@ -70,10 +75,14 @@ const config = {
 
 // 2. Initialize the Engine
 // Requires the AGENT_PRIVATE_KEY environment variable to be set.
+// initialize() performs one-time setup (key loading, state hydration) and must be
+// called before processOperation().
 const engine = new SolanaStreamSettler(config, process.env.AGENT_PRIVATE_KEY!);
 engine.initialize();
 
 // 3. Process an autonomous task
+// processOperation() returns a result object containing `payloadDigest`, a
+// tamper-resistant digest of the executed operation's payload.
 const result = engine.processOperation({
   action: "agent_inference",
   parameters: { model: "deepseek-r1", context_window: 8192 }
@@ -81,6 +90,13 @@ const result = engine.processOperation({
 
 console.log("Execution Digest:", result.payloadDigest);
 ```
+
+### 📚 API Notes
+
+* **`new SolanaStreamSettler(config, privateKey)`** — Constructs the engine. `config` must satisfy `ConstructorParameters<typeof SolanaStreamSettler>[0]`; `privateKey` is the agent's signing key (read from `AGENT_PRIVATE_KEY`).
+* **`engine.initialize()`** — One-time setup. Call once before any `processOperation()` invocation.
+* **`engine.processOperation(operation)`** — Executes an operation and returns a result whose `payloadDigest` can be used to verify integrity downstream.
+* **x402 handshake** — On an unpaid request the gateway responds with `HTTP 402` and a `WWW-Authenticate: x402 ...` challenge; the client signs a receipt and retries with `X-Payment-Receipt: <signature>`.
 
 ---
 
