@@ -30,6 +30,10 @@ export class X402PaymentHandler {
    * Parse WWW-Authenticate header from HTTP 402 Payment Required response
    */
   public parseChallenge(headerValue: string): X402PaymentRequirement {
+    if (typeof headerValue !== "string" || headerValue.trim().length === 0) {
+      throw new Error("Empty x402 challenge header");
+    }
+
     const parts = headerValue.split(",").map((s) => s.trim());
     const result: Partial<X402PaymentRequirement> = {
       scheme: "x402",
@@ -38,6 +42,7 @@ export class X402PaymentHandler {
     };
 
     for (const part of parts) {
+      if (part.length === 0) continue;
       const { key, value } = this.parseChallengePart(part);
       if (key === "payee") result.payee = value;
       if (key === "amount") {
@@ -56,6 +61,19 @@ export class X402PaymentHandler {
         }
         result.expiry = expiry;
       }
+    }
+
+    if (!result.payee) {
+      throw new Error("x402 challenge missing required payee field");
+    }
+    if (result.amount === undefined) {
+      throw new Error("x402 challenge missing required amount field");
+    }
+    if (!result.nonce) {
+      throw new Error("x402 challenge missing required nonce field");
+    }
+    if (result.expiry === undefined) {
+      throw new Error("x402 challenge missing required expiry field");
     }
 
     return result as X402PaymentRequirement;
@@ -84,9 +102,12 @@ export class X402PaymentHandler {
    * Verifies receipt authenticity on payee side
    */
   public verifyReceipt(receipt: X402Receipt, req: X402PaymentRequirement): boolean {
+    if (!receipt || !req) return false;
+    if (typeof receipt.payee !== "string" || typeof req.payee !== "string") return false;
     if (receipt.payee.toLowerCase() !== req.payee.toLowerCase()) return false;
+    if (typeof receipt.amount !== "bigint" || typeof req.amount !== "bigint") return false;
     if (receipt.amount < req.amount) return false;
-    if (Date.now() > req.expiry) return false;
+    if (!Number.isFinite(req.expiry) || Date.now() > req.expiry) return false;
     return Boolean(receipt.signature && receipt.signature.length > 0);
   }
 }
